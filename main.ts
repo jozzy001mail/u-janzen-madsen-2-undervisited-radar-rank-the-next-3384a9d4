@@ -2,8 +2,10 @@
 // within 30 days of the snapshot.
 //
 // Reads one snapshot JSON from /input/<id>.in (or argv[2]) and writes
-// {"ranked": [...]} to /output/<id>.out (or argv[3]). Only games under 25,000
-// total visits may be picked. No network, no files outside the input path.
+// {"ranked": [...]} to /output/<id>.out (or argv[3]). On the process driver
+// the mounts arrive as MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR instead.
+// Only games under 25,000 total visits may be picked. No network, no files
+// read outside the input path.
 //
 // Forecaster: for every eligible game it fits a spike-robust log-linear trend
 // to the 14 daily visit counts (daily counts winsorized at 3x the median, so a
@@ -146,16 +148,21 @@ function project(g: Game, f: Feats, drift: number): number {
 }
 
 function main(): void {
-  // Input: argv[2]/argv[3] when given, else the single file under /input.
+  // Input: argv[2]/argv[3] when given, else the sandbox's mount variables
+  // (MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR — what the process driver sets,
+  // and what /input and /output stand for in a container), else the mounts
+  // themselves. The grader runs `node main.ts` with no arguments.
   let inPath = process.argv[2];
   let outPath = process.argv[3];
   if (!inPath) {
-    const files = readdirSync("/input")
+    const inDir = process.env.MAKEFUN_INPUT_DIR ?? "/input";
+    const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+    const files = readdirSync(inDir)
       .filter((f) => f.endsWith(".in"))
       .sort();
-    if (!files.length) throw new Error("no .in file under /input");
-    inPath = join("/input", files[0]);
-    outPath = join("/output", files[0].replace(/\.in$/, ".out"));
+    if (!files.length) throw new Error(`no .in file under ${inDir}`);
+    inPath = join(inDir, files[0]);
+    outPath = join(outDir, files[0].replace(/\.in$/, ".out"));
   }
   if (!outPath) outPath = inPath.replace(/\.in$/, ".out");
   const snap = JSON.parse(readFileSync(inPath, "utf8"));
